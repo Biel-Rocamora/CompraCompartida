@@ -8,6 +8,10 @@ if (hasFirebaseConfiguration) {
     apply(plugin = "com.google.gms.google-services")
 }
 
+tasks.matching { it.name.startsWith("processEmulator") && it.name.endsWith("GoogleServices") }.configureEach {
+    enabled = false
+}
+
 android {
     namespace = "cat.bielmatias.compracompartida"
     compileSdk = 37
@@ -76,5 +80,8 @@ dependencies {
     implementation(libs.firebase.firestore)
     debugImplementation(libs.androidx.compose.tooling)
     testImplementation(libs.junit)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }
 

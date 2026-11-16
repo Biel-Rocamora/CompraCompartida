@@ -1,0 +1,114 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function validName(value, maximum) {
+      return value is string && value.size() >= 1 && value.size() <= maximum
+        && value.matches('[^\\s]([^\\r\\n\\t]*[^\\s])?');
+    }
+    function fields(data, names) {
+      return data.keys().hasAll(names) && data.keys().hasOnly(names);
+    }
+    function validUid(value) { return value is string && value.size() > 0 && value.size() <= 128; }
+    function uidAt(values, index) { return values.size() <= index || validUid(values[index]); }
+    function members(values) {
+      return values is list && values.size() >= 1 && values.size() <= 10
+        && values.toSet().size() == values.size()
+        && uidAt(values, 0) && uidAt(values, 1) && uidAt(values, 2) && uidAt(values, 3)
+        && uidAt(values, 4) && uidAt(values, 5) && uidAt(values, 6) && uidAt(values, 7)
+        && uidAt(values, 8) && uidAt(values, 9);
+    }
+    function tagAt(values, index) { return values.size() <= index || validName(values[index], 30); }
+    function tags(values) {
+      return values is list && values.size() <= 5 && values.toSet().size() == values.size()
+        && tagAt(values, 0) && tagAt(values, 1) && tagAt(values, 2) && tagAt(values, 3) && tagAt(values, 4);
+    }
+    function member(listId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/lists/$(listId))
+        && request.auth.uid in get(/databases/$(database)/documents/lists/$(listId)).data.memberIds;
+    }
+    function validList(data) {
+      return fields(data, ['name', 'ownerId', 'memberIds', 'createdAt', 'updatedAt'])
+        && validName(data.name, 60) && validUid(data.ownerId) && members(data.memberIds)
+        && data.ownerId in data.memberIds && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    function validCategory(data) {
+      return fields(data, ['name', 'createdAt', 'updatedAt'])
+        && validName(data.name, 40) && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+    function validProduct(data) {
+      return fields(data, ['name', 'categoryId', 'completed', 'tags', 'createdBy', 'createdAt', 'updatedAt'])
+        && validName(data.name, 100)
+        && (data.categoryId == null || (data.categoryId is string && data.categoryId.matches('[^/]{1,128}')))
+        && data.completed is bool && tags(data.tags) && validUid(data.createdBy)
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && request.auth.uid == uid
+        && fields(request.resource.data, ['displayName', 'createdAt'])
+        && validName(request.resource.data.displayName, 40)
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn() && request.auth.uid == uid
+        && fields(request.resource.data, ['displayName', 'createdAt'])
+        && validName(request.resource.data.displayName, 40)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName']);
+      allow delete: if false;
+    }
+
+    match /lists/{listId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if signedIn() && validList(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds
+        && validList(request.resource.data)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          (request.auth.uid == resource.data.ownerId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'memberIds', 'updatedAt']))
+          ||
+          (request.auth.uid != resource.data.ownerId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+            && request.resource.data.memberIds.toSet()
+              == resource.data.memberIds.toSet().difference([request.auth.uid].toSet()))
+        );
+      allow delete: if false;
+
+      match /categories/{categoryId} {
+        allow read: if member(listId);
+        allow create: if member(listId) && validCategory(request.resource.data)
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+        allow update: if member(listId) && validCategory(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']);
+        allow delete: if member(listId);
+      }
+
+      match /products/{productId} {
+        allow read: if member(listId);
+        allow create: if member(listId) && validProduct(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+        allow update: if member(listId) && validProduct(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'categoryId', 'completed', 'tags', 'updatedAt']);
+        allow delete: if member(listId);
+      }
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "282073072714",
+    "project_id": "compracompartida-2a892",
+    "storage_bucket": "compracompartida-2a892.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:282073072714:android:a6535956dd2e60486492b3",
+        "android_client_info": {
+          "package_name": "cat.bielmatias.compracompartida"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "282073072714-rsfk2tnro6biquqrhsmqmi39bnq0kph2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "cat.bielmatias.compracompartida",
+            "certificate_hash": "21d8af383fcceb3c9af812d175de99bfc8d06e36"
+          }
+        },
+        {
+          "client_id": "282073072714-hm9mcngcun31icbl3ua3utiqn4ik7vsv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcP4L6GOPgZu__j6VaFzjAwtzhmKBCAE8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "282073072714-hm9mcngcun31icbl3ua3utiqn4ik7vsv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
