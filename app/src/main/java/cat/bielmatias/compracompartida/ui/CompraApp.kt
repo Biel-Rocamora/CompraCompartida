@@ -15,6 +15,8 @@ import cat.bielmatias.compracompartida.ui.components.EditorDialog
 import cat.bielmatias.compracompartida.ui.lists.ListsScreen
 import cat.bielmatias.compracompartida.ui.profile.ProfileScreen
 import cat.bielmatias.compracompartida.ui.shopping.ShoppingScreen
+import cat.bielmatias.compracompartida.ui.sharing.SharingScreen
+import cat.bielmatias.compracompartida.ui.tags.TagEditorDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,9 +92,33 @@ fun CompraApp(viewModel: AppViewModel) {
                 state.showProfile -> ProfileScreen(state, viewModel::repairProfile, viewModel::logout)
                 state.selected == null -> ListsScreen(state, viewModel::openList, viewModel::retryLists)
                 else -> ShoppingScreen(state, viewModel::edit, viewModel::requestDelete,
-                    viewModel::setCompleted, viewModel::retryDetail)
+                    viewModel::setCompleted, viewModel::retryDetail,
+                    { viewModel.showSharing(true) }, viewModel::editTags)
             }
         }
+    }
+    if (state.sharingOpen && state.selected != null) {
+        SharingScreen(state, { viewModel.showSharing(false) }, viewModel::sharingUid,
+            viewModel::lookupRecipient, viewModel::addRecipient,
+            viewModel::requestRemoveMember, viewModel::requestLeave)
+    }
+    state.memberAction?.let { action ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissMemberAction,
+            title = { Text(if (action.leaving) "Sortir de la llista?" else "Retirar ${action.name}?") },
+            text = { Text(if (action.leaving) "Deixaràs de veure i editar aquesta llista."
+                else "${action.name} deixarà de tenir accés a aquesta llista.") },
+            confirmButton = { TextButton(onClick = viewModel::confirmMemberAction, enabled = !state.sharingBusy) {
+                Text(if (state.sharingBusy) "Processant…" else "Confirmar")
+            } },
+            dismissButton = { TextButton(onClick = viewModel::dismissMemberAction, enabled = !state.sharingBusy) {
+                Text("Cancel·lar")
+            } }
+        )
+    }
+    state.tagEditor?.let { editor ->
+        TagEditorDialog(editor, viewModel::tagInput, viewModel::addTag, viewModel::removeTag,
+            viewModel::saveTags, { viewModel.editTags(null) })
     }
     state.editor?.let { editor ->
         EditorDialog(editor, state.categories, viewModel::editorName, viewModel::editorCategory,

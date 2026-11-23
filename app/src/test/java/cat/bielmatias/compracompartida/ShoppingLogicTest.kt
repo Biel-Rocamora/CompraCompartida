@@ -11,6 +11,23 @@ class ShoppingLogicTest {
     private fun product(id: String, category: String? = null, completed: Boolean = false, name: String = id) =
         Product(id, name, category, completed, emptyList(), "biel")
 
+    @Test fun availableTagsAreSortedAndCaseInsensitive() {
+        val products = listOf(
+            product("1").copy(tags = listOf("Oferta", "bonpreu")),
+            product("2", completed = true).copy(tags = listOf("BONPREU", "Ametlles"))
+        )
+        assertEquals(listOf("Ametlles", "bonpreu", "Oferta"), ShoppingLogic.availableTags(products))
+    }
+    @Test fun filterIncludesPendingAndCompleted() {
+        val products = listOf(
+            product("1").copy(tags = listOf("Oferta")),
+            product("2", completed = true).copy(tags = listOf("oferta")),
+            product("3").copy(tags = listOf("Botiga"))
+        )
+        assertEquals(listOf("1", "2"), ShoppingLogic.filterByTag(products, "OFERTA").map { it.id })
+        assertEquals(products, ShoppingLogic.filterByTag(products, null))
+        assertTrue(ShoppingLogic.filterByTag(products, "Inexistent").isEmpty())
+    }
     @Test fun deletedCategoryDoesNotLoseProducts() {
         val item = product("llet", "eliminada")
         val groups = ShoppingLogic.groups(emptyList(), listOf(item))

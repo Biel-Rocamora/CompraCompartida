@@ -2,7 +2,7 @@
 
 Aplicació Android de llista de compra compartida per al DevChallenge2 de Biel i Matias.
 
-**Estat a 3 de novembre de 2026:** la base de Biel està escrita. La compilació Android, l'execució dels tests de Kotlin i Firestore i les proves visuals encara no estan validades. Firebase real i GitHub encara s'han de configurar. No hi ha cap APK final publicada.
+**Estat del codi a 16 de novembre de 2026:** a partir de la base de Biel s'han incorporat els mòduls de compartició, membres, etiquetes i filtres de Matias. Aquestes modificacions s'han preparat sobre un ZIP, **encara no s'han pujat ni integrat a GitHub**. La compilació completa Android, les proves reals amb dos comptes i les proves Firebase continuen pendents de validació. No hi ha cap APK final publicada.
 
 ## Comença aquí
 
@@ -15,7 +15,7 @@ No cal tornar a crear la plantilla, els fitxers Kotlin ni les regles de Firestor
 
 ## Base implementada
 
-- Registre amb correu i contrasenya, login, recuperació i tancament de sessió.
+- Login amb Google a la variant `live`; registre/login amb correu i contrasenya a `emulatorDebug` per fer proves locals.
 - Perfil mínim i codi d'usuari copiable.
 - Creació i selecció de múltiples llistes.
 - Identificació de llistes pròpies i compartides a partir de la pertinença.
@@ -25,13 +25,20 @@ No cal tornar a crear la plantilla, els fitxers Kotlin ni les regles de Firestor
 - Observació de canvis de Firestore i indicació de dades locals i canvis pendents.
 - Separació de comptes i cancel·lació d'observadors en sortir.
 - Regles preparades per al propietari, els editors, la sortida voluntària i les etiquetes.
-- 16 proves unitàries Kotlin i una suite de casos de seguretat Firestore, pendents d'executar.
+- Tests unitaris Kotlin i suite de regles Firestore, pendents d'executar íntegrament a Android Studio i Emulator Suite.
 
 «Implementada» vol dir que el codi està escrit; no equival a una prova superada en un dispositiu.
 
-## Part reservada a Matias
+## Funcions incorporades en la part de Matias
 
-La base no inclou encara la pantalla per convidar o retirar membres ni l'editor i el filtre d'etiquetes. Matias completarà aquestes funcions, la verificació amb diversos dispositius, les captures finals i la publicació de l'APK.
+- Compartició mitjançant UID amb cerca de perfil, confirmació del destinatari i límit de 10 membres.
+- Gestió de membres: consultar nom/rol, retirar editors com a propietari i sortir voluntàriament com a editor. Sense transferència de propietat.
+- Transaccions Firestore sobre el document de llista existent, amb verificacions contra membres duplicats i permisos. Les confirmacions d'èxit esperen resposta del servidor.
+- Editor d'etiquetes de producte amb validació, eliminació i desament exclusiu de `tags` i `updatedAt`.
+- Filtre d'etiquetes per a pendents i completats; progrés calculat sobre tota la llista.
+- Noves proves unitàries de codis UID i lògica del filtre.
+
+**Pendent:** compilació completa, proves de seguretat en emulador, verificació real amb dos comptes, captures, signatura i publicació de l'APK. Vegeu [guia de la part de Matias](docs/MATIAS_IMPLEMENTACIO.md).
 
 ## Dos ordinadors independents
 
@@ -80,7 +87,7 @@ La variant `emulatorRelease` està desactivada. El projecte demo és `demo-compr
 - No hi ha fusió de conflictes sobre el mateix camp: preval la darrera escriptura acceptada.
 - La retirada d'accés no esborra informació ja descarregada en un dispositiu desconnectat.
 - Les dades dels emuladors no es conserven entre reinicis amb les comandes bàsiques de la guia.
-- No s'ha generat `package-lock.json`: el primer `npm install` l'ha de generar i després s'ha de versionar.
+- El repositori conté `package-lock.json`; instal·la les dependències de proves amb `npm ci`.
 
 ## Fonts tècniques
 

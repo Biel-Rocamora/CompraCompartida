@@ -5,7 +5,7 @@ import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.FirebaseFirestoreException
 
 fun userMessage(error: Throwable): String = when (error) {
-    is IllegalArgumentException -> error.message ?: "Revisa els camps."
+    is IllegalArgumentException, is IllegalStateException -> error.message ?: "Revisa els camps."
     is FirebaseNetworkException -> "No hi ha connexió. Revisa la xarxa i torna-ho a provar."
     is FirebaseAuthException -> when (error.errorCode) {
         "ERROR_WEAK_PASSWORD" -> "La contrasenya no compleix la política del projecte."

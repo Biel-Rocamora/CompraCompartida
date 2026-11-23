@@ -5,6 +5,7 @@ import cat.bielmatias.compracompartida.BuildConfig
 import cat.bielmatias.compracompartida.data.repository.AuthRepository
 import cat.bielmatias.compracompartida.data.repository.CategoryRepository
 import cat.bielmatias.compracompartida.data.repository.ListRepository
+import cat.bielmatias.compracompartida.data.repository.SharingRepository
 import cat.bielmatias.compracompartida.data.repository.ProductRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -44,5 +45,6 @@ class FirebaseContainer(context: Context) {
     val listRepository = ListRepository(db)
     val categoryRepository = CategoryRepository(db)
     val productRepository = ProductRepository(db)
+    val sharingRepository = SharingRepository(db)
 }
 

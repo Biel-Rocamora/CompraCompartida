@@ -8,6 +8,7 @@ import cat.bielmatias.compracompartida.data.FirebaseContainer
 import cat.bielmatias.compracompartida.data.model.Category
 import cat.bielmatias.compracompartida.data.model.Product
 import cat.bielmatias.compracompartida.data.model.ShoppingList
+import cat.bielmatias.compracompartida.data.model.UserProfile
 import cat.bielmatias.compracompartida.domain.Validation
 import com.google.android.gms.tasks.Task
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -30,6 +31,17 @@ data class EditorState(
     val error: String? = null
 )
 data class DeleteRequest(val kind: EditorKind, val id: String, val name: String, val listId: String)
+
+data class MemberAction(val uid: String, val name: String, val leaving: Boolean)
+
+data class TagEditorState(
+    val productId: String,
+    val productName: String,
+    val tags: List<String>,
+    val input: String = "",
+    val busy: Boolean = false,
+    val error: String? = null
+)
 
 data class AppUiState(
     val sessionLoading: Boolean = true,
@@ -58,7 +70,19 @@ data class AppUiState(
     val pendingWrites: Int = 0,
     val message: String? = null,
     val editor: EditorState? = null,
-    val deletion: DeleteRequest? = null
+    val deletion: DeleteRequest? = null,
+    val sharingOpen: Boolean = false,
+    val sharingUid: String = "",
+    val sharingRecipient: UserProfile? = null,
+    val sharingLookupBusy: Boolean = false,
+    val sharingBusy: Boolean = false,
+    val sharingError: String? = null,
+    val sharingNotice: String? = null,
+    val memberProfiles: List<UserProfile> = emptyList(),
+    val membersLoading: Boolean = false,
+    val membersError: String? = null,
+    val memberAction: MemberAction? = null,
+    val tagEditor: TagEditorState? = null
 )
 
 class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
@@ -66,6 +90,7 @@ class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
     val state = mutableState.asStateFlow()
     private var listJob: Job? = null
     private var detailJob: Job? = null
+    private var membersJob: Job? = null
     private var profileJob: Job? = null
     private var sessionEpoch = 0
     private var firstSession = true
@@ -78,6 +103,7 @@ class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
                 sessionEpoch++
                 listJob?.cancel()
                 detailJob?.cancel()
+                membersJob?.cancel()
                 profileJob?.cancel()
                 mutableState.value = AppUiState(sessionLoading = false, uid = user?.uid,
                     displayName = user?.displayName.orEmpty(), email = user?.email.orEmpty(),
@@ -164,10 +190,15 @@ class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
         val uid = mutableState.value.uid ?: return
         if (uid !in list.memberIds) return
         detailJob?.cancel()
+        membersJob?.cancel()
         mutableState.update { it.copy(selected = list, showProfile = false, categories = emptyList(),
             products = emptyList(), categoriesLoaded = false, productsLoaded = false, detailError = false,
             categoriesCached = false, productsCached = false, categoriesPending = false, productsPending = false,
-            editor = null, deletion = null, message = null) }
+            editor = null, deletion = null, message = null,
+            sharingOpen = false, sharingRecipient = null, sharingUid = "", sharingError = null,
+            sharingNotice = null, memberProfiles = emptyList(), membersLoading = false,
+            membersError = null, memberAction = null, tagEditor = null) }
+        loadMembers(list)
         detailJob = viewModelScope.launch {
             supervisorScope {
                 launch {
@@ -176,7 +207,11 @@ class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
                         if (updated == null && !snapshot.fromCache || updated != null && uid !in updated.memberIds) {
                             closeList()
                             mutableState.update { it.copy(message = "Aquesta llista ja no està disponible per al teu compte.") }
-                        } else if (updated != null) mutableState.update { it.copy(selected = updated) }
+                        } else if (updated != null) {
+                            val previous = mutableState.value.selected
+                            mutableState.update { it.copy(selected = updated) }
+                            if (previous?.memberIds != updated.memberIds) loadMembers(updated)
+                        }
                     }
                 }
                 launch {
@@ -207,10 +242,222 @@ class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
     fun retryDetail() { mutableState.value.selected?.let(::openList) }
 
     fun closeList() {
+        membersJob?.cancel()
         detailJob?.cancel()
         mutableState.update { it.copy(selected = null, categories = emptyList(), products = emptyList(),
             editor = null, deletion = null, showProfile = false, detailError = false,
-            categoriesPending = false, productsPending = false) }
+            categoriesPending = false, productsPending = false, sharingOpen = false,
+            sharingRecipient = null, memberProfiles = emptyList(), membersLoading = false,
+            memberAction = null, tagEditor = null, sharingBusy = false) }
+    }
+
+    private fun loadMembers(list: ShoppingList) {
+        membersJob?.cancel()
+        val epoch = sessionEpoch
+        mutableState.update { current ->
+            current.copy(
+                membersLoading = true,
+                membersError = null,
+                memberProfiles = list.memberIds.map { uid ->
+                    current.memberProfiles.find { it.uid == uid } ?: UserProfile(uid, uid)
+                }
+            )
+        }
+        membersJob = viewModelScope.launch {
+            try {
+                val profiles = container.sharingRepository.members(list)
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == list.id) {
+                    mutableState.update { it.copy(memberProfiles = profiles, membersLoading = false) }
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == list.id) {
+                    mutableState.update { it.copy(membersLoading = false,
+                        membersError = "No s'han pogut carregar els noms. Revisa la connexió.") }
+                }
+            }
+        }
+    }
+
+    fun showSharing(show: Boolean) {
+        mutableState.update { it.copy(sharingOpen = show, sharingUid = "", sharingRecipient = null,
+            sharingLookupBusy = false, sharingError = null, sharingNotice = null, memberAction = null) }
+    }
+
+    fun sharingUid(value: String) {
+        mutableState.update { it.copy(sharingUid = value, sharingRecipient = null, sharingError = null,
+            sharingNotice = null) }
+    }
+
+    fun lookupRecipient() {
+        val current = mutableState.value
+        val list = current.selected ?: return
+        if (current.sharingLookupBusy || current.sharingBusy || list.ownerId != current.uid) return
+        val uid = try {
+            Validation.uid(current.sharingUid).also { candidate ->
+                require(candidate != list.ownerId) { "No et pots afegir a tu mateix." }
+                require(candidate !in list.memberIds) { "Aquest usuari ja és membre de la llista." }
+                require(list.memberIds.size < 10) { "La llista ja està plena." }
+            }
+        } catch (error: IllegalArgumentException) {
+            mutableState.update { it.copy(sharingError = userMessage(error)) }
+            return
+        }
+        val epoch = sessionEpoch
+        mutableState.update { it.copy(sharingLookupBusy = true, sharingError = null) }
+        viewModelScope.launch {
+            try {
+                val recipient = container.sharingRepository.findUser(uid)
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == list.id &&
+                    mutableState.value.sharingUid.trim() == uid) {
+                    mutableState.update { it.copy(sharingRecipient = recipient) }
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == list.id) {
+                    mutableState.update { it.copy(sharingError = userMessage(error)) }
+                }
+            } finally {
+                if (epoch == sessionEpoch) mutableState.update { it.copy(sharingLookupBusy = false) }
+            }
+        }
+    }
+
+    fun addRecipient() {
+        val current = mutableState.value
+        val list = current.selected ?: return
+        val uid = current.uid ?: return
+        val recipient = current.sharingRecipient ?: return
+        if (current.sharingBusy || current.sharingLookupBusy || list.ownerId != uid ||
+            current.sharingUid.trim() != recipient.uid) return
+        val epoch = sessionEpoch
+        mutableState.update { it.copy(sharingBusy = true, sharingError = null, sharingNotice = null,
+            pendingWrites = it.pendingWrites + 1) }
+        viewModelScope.launch {
+            try {
+                container.sharingRepository.addMember(list.id, uid, recipient.uid)
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == list.id) {
+                    mutableState.update { it.copy(sharingUid = "", sharingRecipient = null,
+                        sharingNotice = "${recipient.displayName} ja té accés a la llista.") }
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (epoch == sessionEpoch) mutableState.update { it.copy(sharingError = userMessage(error)) }
+            } finally {
+                if (epoch == sessionEpoch) mutableState.update { it.copy(sharingBusy = false,
+                    pendingWrites = (it.pendingWrites - 1).coerceAtLeast(0)) }
+            }
+        }
+    }
+
+    fun requestRemoveMember(profile: UserProfile) {
+        val current = mutableState.value
+        val list = current.selected ?: return
+        if (current.uid != list.ownerId || profile.uid == list.ownerId) return
+        mutableState.update { it.copy(memberAction = MemberAction(profile.uid, profile.displayName, false),
+            sharingError = null) }
+    }
+
+    fun requestLeave() {
+        val current = mutableState.value
+        val list = current.selected ?: return
+        val uid = current.uid ?: return
+        if (list.ownerId == uid) return
+        mutableState.update { it.copy(memberAction = MemberAction(uid, current.displayName, true),
+            sharingError = null) }
+    }
+
+    fun dismissMemberAction() {
+        if (!mutableState.value.sharingBusy) mutableState.update { it.copy(memberAction = null) }
+    }
+
+    fun confirmMemberAction() {
+        val current = mutableState.value
+        val action = current.memberAction ?: return
+        val list = current.selected ?: return
+        val uid = current.uid ?: return
+        if (current.sharingBusy) return
+        val epoch = sessionEpoch
+        mutableState.update { it.copy(sharingBusy = true, sharingError = null,
+            pendingWrites = it.pendingWrites + 1) }
+        viewModelScope.launch {
+            try {
+                container.sharingRepository.removeMember(list.id, uid, action.uid)
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == list.id) {
+                    if (action.leaving) {
+                        closeList()
+                        mutableState.update { it.copy(message = "Has sortit de la llista.") }
+                    } else {
+                        mutableState.update { it.copy(memberAction = null,
+                            sharingNotice = "${action.name} ja no té accés a la llista.") }
+                    }
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (epoch == sessionEpoch) mutableState.update { it.copy(sharingError = userMessage(error),
+                    memberAction = null) }
+            } finally {
+                if (epoch == sessionEpoch) mutableState.update { it.copy(sharingBusy = false,
+                    pendingWrites = (it.pendingWrites - 1).coerceAtLeast(0)) }
+            }
+        }
+    }
+
+    fun editTags(product: Product?) {
+        mutableState.update { it.copy(tagEditor = product?.let { p ->
+            TagEditorState(p.id, p.name, p.tags) }) }
+    }
+
+    fun tagInput(value: String) {
+        mutableState.update { it.copy(tagEditor = it.tagEditor?.copy(input = value, error = null)) }
+    }
+
+    fun addTag() {
+        val editor = mutableState.value.tagEditor ?: return
+        if (editor.busy) return
+        try {
+            val tags = Validation.tags(editor.tags + editor.input)
+            mutableState.update { it.copy(tagEditor = editor.copy(tags = tags, input = "", error = null)) }
+        } catch (error: IllegalArgumentException) {
+            mutableState.update { it.copy(tagEditor = editor.copy(error = userMessage(error))) }
+        }
+    }
+
+    fun removeTag(tag: String) {
+        mutableState.update { it.copy(tagEditor = it.tagEditor?.let { editor ->
+            if (editor.busy) editor else editor.copy(tags = editor.tags.filterNot { it == tag }, error = null)
+        }) }
+    }
+
+    fun saveTags() {
+        val editor = mutableState.value.tagEditor ?: return
+        val listId = mutableState.value.selected?.id ?: return
+        if (editor.busy) return
+        val tags = try {
+            Validation.tags(if (editor.input.isBlank()) editor.tags else editor.tags + editor.input)
+        } catch (error: IllegalArgumentException) {
+            mutableState.update { it.copy(tagEditor = editor.copy(error = userMessage(error))) }
+            return
+        }
+        val epoch = sessionEpoch
+        mutableState.update { it.copy(tagEditor = editor.copy(tags = tags, input = "", busy = true, error = null),
+            pendingWrites = it.pendingWrites + 1) }
+        viewModelScope.launch {
+            try {
+                container.productRepository.updateTags(listId, editor.productId, tags).await()
+                if (epoch == sessionEpoch && mutableState.value.selected?.id == listId) {
+                    mutableState.update { it.copy(tagEditor = null) }
+                }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                if (epoch == sessionEpoch) mutableState.update { state ->
+                    state.copy(tagEditor = state.tagEditor?.copy(busy = false, error = userMessage(error)))
+                }
+            } finally {
+                if (epoch == sessionEpoch) mutableState.update { it.copy(pendingWrites =
+                    (it.pendingWrites - 1).coerceAtLeast(0)) }
+            }
+        }
     }
 
     fun showProfile(show: Boolean) { mutableState.update { it.copy(showProfile = show, message = null) } }
@@ -288,6 +535,7 @@ class AppViewModel(private val container: FirebaseContainer) : ViewModel() {
         sessionEpoch++
         listJob?.cancel()
         detailJob?.cancel()
+        membersJob?.cancel()
         profileJob?.cancel()
         container.authRepository.logout()
         mutableState.value = AppUiState(sessionLoading = false)

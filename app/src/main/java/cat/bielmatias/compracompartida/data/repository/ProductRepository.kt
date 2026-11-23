@@ -40,6 +40,12 @@ class ProductRepository(private val db: FirebaseFirestore) {
             "updatedAt" to FieldValue.serverTimestamp()
         ))
 
+    fun updateTags(listId: String, productId: String, tags: List<String>): Task<Void> =
+        collection(listId).document(productId).update(mapOf(
+            "tags" to Validation.tags(tags),
+            "updatedAt" to FieldValue.serverTimestamp()
+        ))
+
     fun delete(listId: String, productId: String): Task<Void> = collection(listId).document(productId).delete()
 }
 
