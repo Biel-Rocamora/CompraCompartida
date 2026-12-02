@@ -35,6 +35,13 @@ class ValidationTest {
         Validation.registrationPassword("abcdef", "abcdef")
     }
     @Test fun doesNotTrimPasswords() { Validation.registrationPassword(" abcd ", " abcd ") }
+    @Test fun validatesUserCode() {
+        assertEquals("abc-123", Validation.uid(" abc-123 "))
+        assertEquals(128, Validation.uid("a".repeat(128)).length)
+        for (uid in listOf("", " ", "ab/c", "ab c", "a\n", "a".repeat(129))) {
+            assertThrows(IllegalArgumentException::class.java) { Validation.uid(uid) }
+        }
+    }
     @Test fun normalizesDuplicateTags() {
         assertEquals(listOf("Bonpreu", "Oferta"), Validation.tags(listOf(" Bonpreu ", "bonpreu", "Oferta")))
     }

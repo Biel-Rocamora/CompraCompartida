@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
@@ -31,14 +32,22 @@ fun GoogleAuthScreen(
     onGoogleToken: (String) -> Unit,
     clearMessage: () -> Unit
 ) {
+
+    // Obtenim el context i els recursos de l'aplicació
     val context = LocalContext.current
+    val resources = LocalResources.current
+
     val scope = rememberCoroutineScope()
+
+    // Creem el gestor de credencials de Google
     val manager = remember(context) {
         CredentialManager.create(context)
     }
 
+    // Variables per controlar l'estat de la pantalla
     var selecting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
     val loading = busy || selecting
 
     Column(
@@ -46,19 +55,24 @@ fun GoogleAuthScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 32.dp),
+
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+
+        // Icona de l'aplicació
         Image(
             painter = painterResource(R.drawable.ic_launcher),
             contentDescription = null,
             modifier = Modifier.size(60.dp)
         )
 
+        // Nom de l'aplicació
         Text(
             text = "CompraCompartida",
             style = MaterialTheme.typography.headlineMedium
         )
 
+        // Títol del login
         Text(
             text = "Entra amb el teu compte de Google",
             style = MaterialTheme.typography.titleMedium
@@ -69,6 +83,7 @@ fun GoogleAuthScreen(
             style = MaterialTheme.typography.bodyMedium
         )
 
+        // Mostrem els possibles errors
         error?.let { message ->
             Text(
                 text = message,
@@ -76,36 +91,51 @@ fun GoogleAuthScreen(
             )
         }
 
+        // Botó per iniciar sessió
         OutlinedButton(
             enabled = !loading,
+
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp),
+
             onClick = {
+
                 if (!loading) {
+
                     error = null
                     clearMessage()
                     selecting = true
 
                     scope.launch {
+
                         try {
-                            // Busco la configuració del projecte real.
-                            val clientIdResource = context.resources.getIdentifier(
+
+                            // Busquem la configuració de Google
+                            val clientIdResource = resources.getIdentifier(
                                 "default_web_client_id",
                                 "string",
                                 context.packageName
                             )
 
                             if (clientIdResource == 0) {
-                                error = "Falta configurar l'accés amb Google."
-                            } else {
-                                val clientId = context.getString(clientIdResource)
 
-                                // Permeto tornar a seleccionar el compte.
+                                error = "Falta configurar l'accés amb Google."
+
+                            } else {
+
+                                // CORRECCIÓ:
+                                // Utilitzem resources en lloc de context.getString
+                                val clientId = resources.getString(
+                                    clientIdResource
+                                )
+
+                                // Permetem tornar a seleccionar el compte
                                 manager.clearCredentialState(
                                     ClearCredentialStateRequest()
                                 )
 
+                                // Preparem l'inici de sessió amb Google
                                 val option = GetSignInWithGoogleOption
                                     .Builder(clientId)
                                     .build()
@@ -114,6 +144,7 @@ fun GoogleAuthScreen(
                                     .addCredentialOption(option)
                                     .build()
 
+                                // Obtenim les credencials de l'usuari
                                 val result = manager.getCredential(
                                     context = MutableContextWrapper(context),
                                     request = request
@@ -121,43 +152,64 @@ fun GoogleAuthScreen(
 
                                 val credential = result.credential
 
+                                // Comprovem que les credencials siguin correctes
                                 if (
                                     credential is CustomCredential &&
                                     credential.type ==
                                     GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                                 ) {
+
                                     val googleCredential =
                                         GoogleIdTokenCredential.createFrom(
                                             credential.data
                                         )
 
-                                    // Envio el token a Firebase.
+                                    // Enviem el token a Firebase
                                     onGoogleToken(googleCredential.idToken)
+
                                 } else {
-                                    error = "Google no ha retornat un compte vàlid."
+
+                                    error =
+                                        "Google no ha retornat un compte vàlid."
                                 }
                             }
+
                         } catch (_: GetCredentialCancellationException) {
+
                             error = null
+
                         } catch (_: NoCredentialException) {
-                            error = "No s'ha pogut obtenir un compte de Google."
+
+                            error =
+                                "No s'ha pogut obtenir un compte de Google."
+
                         } catch (cancelled: CancellationException) {
+
                             throw cancelled
+
                         } catch (_: Exception) {
-                            error = "No s'ha pogut iniciar sessió amb Google. Torna-ho a provar."
+
+                            error =
+                                "No s'ha pogut iniciar sessió amb Google. Torna-ho a provar."
+
                         } finally {
+
                             selecting = false
                         }
                     }
                 }
             }
         ) {
+
             if (loading) {
+
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp
                 )
+
             } else {
+
                 Text("Continuar amb Google")
             }
         }

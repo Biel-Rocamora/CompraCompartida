@@ -101,3 +101,19 @@ Per a cada prova executada, anota data, variant, dispositiu/API, resultat i inci
 3. Un clon nou compila seguint CONFIGURACIO.md.
 4. Les captures corresponen a aquella versió.
 5. La pull request identifica el commit i les incidències conegudes.
+
+## Ampliació de Matias — 16/11/2026
+
+S'han incorporat comprovacions de `Validation.uid`, normalització de tags i filtre per etiquetes (inclosos els productes completats) als tests Kotlin.
+
+| Verificació de la còpia preparada a partir del ZIP | Resultat |
+|---|---|
+| `npm run check:structure` | **Superat**, 16/11/2026, entorn Linux d'edició |
+| Compilació aïllada de `Models.kt`, `Validation.kt` i `ShoppingLogic.kt` amb `kotlinc` | **Superada**, 16/11/2026 |
+| Execució de comprovacions aïllades de UID, tags i filtres | **Superada**, 16/11/2026 |
+| Compilació completa Gradle / lint / tests Android | **No executats**: manca distribució Gradle, SDK Android i descàrrega a l'entorn d'edició (`UnknownHostException` per `services.gradle.org`) |
+| Proves de regles Firestore Emulator Suite | **No executades** en aquest entorn: dependències d'Emulator Suite no instal·lades |
+| Compartició real entre dos comptes Google | **Pendent** |
+| Proves visuals, APK signada i publicació | **Pendent** |
+
+No s'ha fet cap canvi al projecte Firebase real, no s'han desplegat regles, ni s'ha fet cap commit al GitHub del grup. Les comprovacions parcials no substitueixen una compilació Android i proves reals.
